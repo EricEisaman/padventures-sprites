@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PAdventures Sprites</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #0b0e14; color: #e6eaf2; }
+header { padding: 28px 24px 12px; max-width: 1200px; margin: 0 auto; }
+h1 { margin: 0; font-size: 32px; letter-spacing: -0.02em; }
+.sub { color: #9aa7bd; margin-top: 6px; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; max-width: 1200px; margin: 16px auto; padding: 0 24px; }
+select, input, button { background: #151a24; color: #e6eaf2; border: 1px solid #2a3347; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+input { flex: 1; min-width: 180px; }
+button { cursor: pointer; }
+button:disabled { opacity: 0.4; cursor: default; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; max-width: 1200px; margin: 0 auto; padding: 0 24px 24px; }
+.card { background: #151a24; border: 1px solid #2a3347; border-radius: 14px; padding: 12px; cursor: pointer; text-align: center; }
+.card img { width: 100%; height: 120px; object-fit: contain; image-rendering: pixelated; background: #0b0e14; border-radius: 8px; }
+.card .id { font-weight: 700; margin-top: 8px; }
+.card .name { color: #9aa7bd; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .meta { color: #7dd3fc; font-size: 12px; margin-top: 4px; }
+.pager { display: flex; gap: 10px; align-items: center; justify-content: center; padding: 0 0 24px; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; padding: 20px; }
+.modal.open { display: flex; }
+.modal-box { background: #151a24; border: 1px solid #2a3347; border-radius: 16px; max-width: 720px; width: 100%; padding: 20px; }
+.modal-box img { width: 100%; max-height: 420px; object-fit: contain; image-rendering: pixelated; background: #0b0e14; border-radius: 12px; }
+footer { max-width: 1200px; margin: 0 auto; padding: 0 24px 32px; color: #9aa7bd; font-size: 13px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<header>
+<h1>PAdventures Sprites</h1>
+<div class="sub">Browse creatures, items, effects, and missiles. Click a sheet to enlarge it.</div>
+</header>
+<div class="controls">
+<select id="category"></select>
+<input id="query" placeholder="Search by ID or name">
+<select id="perPage"><option value="60">60 per page</option><option value="120">120 per page</option><option value="24">24 per page</option></select>
+<span id="status"></span>
+</div>
+<div id="grid" class="grid"></div>
+<div class="pager"><button id="prev">Previous</button><button id="next">Next</button></div>
+<div id="modal" class="modal"><div class="modal-box"><div style="display:flex; justify-content:space-between; align-items:center; gap:12px"><h2 id="modalTitle" style="margin:0; font-size:20px"></h2><button id="closeModal">Close</button></div><img id="modalImg" alt=""><p id="modalMeta"></p><code id="modalPath"></code></div></div>
+<footer>PAdventures Sprites by DistTopic, licensed under CC BY-NC-SA 4.0. Unofficial, non-commercial fan project. Not affiliated with Nintendo, GAME FREAK inc., Creatures Inc., or The Pokemon Company.</footer>
+<script>
+let INDEX = {};
+let META = {};
+let NAMES = {};
+let category = "creature";
+let page = 0;
+let perPage = 60;
+let filtered = [];
+const grid = document.getElementById("grid");
+const statusEl = document.getElementById("status");
+const categoryEl = document.getElementById("category");
+const queryEl = document.getElementById("query");
+const perPageEl = document.getElementById("perPage");
+async function load() {
+  const results = await Promise.all([fetch("data/index.json"), fetch("data/metadata.json"), fetch("data/names.json")]);
+  INDEX = await results[0].json();
+  const metaJson = await results[1].json();
+  META = metaJson.things || metaJson;
+  NAMES = await results[2].json();
+  categoryEl.innerHTML = "";
+  Object.keys(INDEX).forEach(function(c) {
+    const opt = document.createElement("option");
+    opt.value = c;
+    opt.textContent = c + " (" + INDEX[c].length + ")";
+    categoryEl.appendChild(opt);
+  });
+  category = categoryEl.value || Object.keys(INDEX)[0];
+  applyFilter();
+}
+function applyFilter() {
+  const q = queryEl.value.trim().toLowerCase();
+  const ids = INDEX[category] || [];
+  if (!q) { filtered = ids.slice(); } else {
+    filtered = ids.filter(function(id) {
+      const name = (NAMES[String(id)] || "").toLowerCase();
+      return String(id).includes(q) || name.includes(q);
+    });
+  }
+  page = 0;
+  render();
+}
+function render() {
+  const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
+  if (page >= totalPages) { page = totalPages - 1; }
+  const start = page * perPage;
+  const slice = filtered.slice(start, start + perPage);
+  statusEl.textContent = filtered.length + " sheets - page " + (page + 1) + " of " + totalPages;
+  grid.innerHTML = "";
+  slice.forEach(function(id) {
+    const card = document.createElement("div");
+    card.className = "card";
+    const img = document.createElement("img");
+    img.loading = "lazy";
+    img.src = "sprites/" + category + "/" + id + ".png";
+    img.alt = "Sprite " + id;
+    const idEl = document.createElement("div");
+    idEl.className = "id";
+    idEl.textContent = "#" + id;
+    const nameEl = document.createElement("div");
+    nameEl.className = "name";
+    nameEl.textContent = NAMES[String(id)] || category;
+    const metaEl = document.createElement("div");
+    metaEl.className = "meta";
+    const g = META[String(id)] ? META[String(id)].g : null;
+    metaEl.textContent = g ? (g.w + " x " + g.h + " - " + g.nSprites + " sprites") : "";
+    card.appendChild(img);
+    card.appendChild(idEl);
+    card.appendChild(nameEl);
+    card.appendChild(metaEl);
+    card.addEventListener("click", function() { openModal(id); });
+    grid.appendChild(card);
+  });
+  document.getElementById("prev").disabled = page <= 0;
+  document.getElementById("next").disabled = page >= totalPages - 1;
+}
+function openModal(id) {
+  const g = META[String(id)] ? META[String(id)].g : null;
+  document.getElementById("modalImg").src = "sprites/" + category + "/" + id + ".png";
+  document.getElementById("modalTitle").textContent = "#" + id + " - " + (NAMES[String(id)] || category);
+  document.getElementById("modalMeta").textContent = g ? JSON.stringify(g) : "No geometry in metadata.json";
+  document.getElementById("modalPath").textContent = "sprites/" + category + "/" + id + ".png";
+  document.getElementById("modal").classList.add("open");
+}
+function closeModal() { document.getElementById("modal").classList.remove("open"); }
+categoryEl.addEventListener("change", function() { category = categoryEl.value; applyFilter(); });
+queryEl.addEventListener("input", applyFilter);
+perPageEl.addEventListener("change", function() { perPage = parseInt(perPageEl.value, 10); page = 0; render(); });
+document.getElementById("prev").addEventListener("click", function() { if (page > 0) { page--; render(); } window.scrollTo({top: 0, behavior: "smooth"}); });
+document.getElementById("next").addEventListener("click", function() { page++; render(); window.scrollTo({top: 0, behavior: "smooth"}); });
+document.getElementById("closeModal").addEventListener("click", closeModal);
+document.getElementById("modal").addEventListener("click", function(e) { if (e.target.id === "modal") { closeModal(); } });
+load();
+</script>
+</body>
+</html>
